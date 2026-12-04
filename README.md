@@ -60,7 +60,7 @@ Review and commit the enriched metadata in the group repository before creating 
 
 For shared sample group selections, visible sample roles/groups, and colours across sample-score and feature-intensity plots, use the dashboard's **Display settings** tab; it also sets feature-point colouring and hover fields. A single categorical score mapping supplies the default **Group by** when you click a loading to inspect its feature; multi-column and numeric Viridis score mappings remain specific to the score plot.
 
-1. **Create the shared study.** Obtain a versioned group repository (or a complete, versioned batch archive from its owner, extracted into the same directory layout). The batch must contain treated metadata, MZmine quantification and any selected annotations under `<group-repo>/docs/mapp_project_*/mapp_batch_*`. A restricted group repository requires access to reproduce its analyses; a public toolbox alone is not enough. From the toolbox root, reuse `BATCH` set above:
+1. **Create the shared study.** Obtain a versioned group repository (or a complete, versioned batch archive from its owner, extracted into the same directory layout). The batch must contain treated metadata, MZmine quantification and the horizontal Met Annot Unifier table under `<group-repo>/docs/mapp_project_*/mapp_batch_*`. Each measured feature needs a recorded structure-agreement score for every candidate. A restricted group repository requires access to reproduce its analyses. From the toolbox root, reuse `BATCH` set above:
 
    ```bash
    cargo run --locked --manifest-path tools/stats-recipe-tui/Cargo.toml -- --batch "$BATCH"

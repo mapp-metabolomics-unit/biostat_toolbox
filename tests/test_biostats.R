@@ -134,8 +134,14 @@ local({
   dataset_path <- file.path(batch, "dataset.yaml")
   study_path <- file.path(batch, "study.yaml")
   comparison_path <- file.path(batch, "comparison.yaml")
+  horizontal_path <- file.path(batch, "horizontal.tsv")
+  horizontal <- data.frame(feature_id = c("f1", "f1", "f2", "f3", "f4", "f5", "f6"),
+    sources_number_IK2D = c(1L, 2L, 0L, 3L, 1L, 0L, 2L),
+    isdb_IK2D = c("KEY-A", "KEY-B", "", "KEY-C", "KEY-D", "", "KEY-E"))
+  write_tsv(horizontal, horizontal_path)
   write_yaml_file(list(id = "mapp_project_00085/mapp_batch_00270", batch_dir = ".",
                        metadata = "metadata.tsv", quantification = "quant.csv",
+                       annotations = list(horizontal = "horizontal.tsv"),
                        feature_id_column = "row ID", intensity_measure = "height"),
                   dataset_path)
   study_recipe <- list(kind = "study", seed = 1L, display_group = "sample_type",
@@ -152,11 +158,58 @@ local({
                                 distance = "bray", include_qc = FALSE, include_blanks = FALSE)))
   write_yaml_file(study_recipe, study_path)
   study_config <- resolve_biostats_config(dataset_path, study_path, repo_root)
+  invalid_horizontal <- function(check, reason) {
+    failure <- tryCatch({ check; NULL }, error = identity)
+    stopifnot(inherits(failure, "error"), grepl(reason, conditionMessage(failure), fixed = TRUE),
+              grepl("launch met annot unifier", conditionMessage(failure), fixed = TRUE))
+  }
+  missing <- read_yaml_file(dataset_path)
+  missing$annotations <- NULL
+  missing_path <- file.path(batch, "missing.yaml")
+  write_yaml_file(missing, missing_path)
+  invalid_horizontal(validate_biostats_run(resolve_biostats_config(missing_path, study_path, repo_root)),
+                     "annotations.horizontal")
+  missing$annotations <- list(horizontal = "absent.tsv")
+  write_yaml_file(missing, missing_path)
+  invalid_horizontal(validate_biostats_run(resolve_biostats_config(missing_path, study_path, repo_root)),
+                     "absent.tsv")
+  for (column in c("feature_id", "sources_number_IK2D")) {
+    write_tsv(horizontal[setdiff(names(horizontal), column)], horizontal_path)
+    invalid_horizontal(execute_biostats_run(study_config), column)
+  }
+  write_tsv(horizontal[-7L, ], horizontal_path)
+  invalid_horizontal(execute_biostats_run(study_config), "missing quantified feature IDs: f6")
+  reject_command <- function(command, arguments) {
+    output <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
+      c(shQuote(file.path(repo_root, "src", "mapp_stats.R")), command,
+        "--dataset", shQuote(dataset_path), arguments), stdout = TRUE, stderr = TRUE))
+    stopifnot(identical(attr(output, "status"), 1L),
+              any(grepl("launch met annot unifier", output, fixed = TRUE)),
+              any(grepl("missing quantified feature IDs: f6", output, fixed = TRUE)))
+  }
+  for (command in c("validate", "plan", "run"))
+    reject_command(command, c("--recipe", shQuote(study_path)))
+  broken <- horizontal
+  broken$feature_id[2] <- ""
+  write_tsv(broken, horizontal_path)
+  invalid_horizontal(execute_biostats_run(study_config), "missing feature ID")
+  for (score in c("", "4", "-1", "1.5", "Inf", "NaN", "bad")) {
+    broken <- horizontal
+    broken$sources_number_IK2D[2] <- score
+    write_tsv(broken, horizontal_path)
+    reason <- if (score == "") "missing score" else "invalid score"
+    invalid_horizontal(execute_biostats_run(study_config), reason)
+  }
+  stopifnot(!dir.exists(study_config$paths$output_root))
+  write_tsv(horizontal, horizontal_path)
   stopifnot(validate_biostats_run(study_config)$validation$valid)
   study_dir <- execute_biostats_run(study_config)
   study_hash <- basename(study_dir)
   study_manifest <- read_yaml_file(file.path(study_dir, "manifest.yaml"))
   study_scores <- sha256_file(file.path(study_dir, "tables", "pca_scores.tsv"))
+  saved_horizontal <- utils::read.delim(file.path(study_dir, "tables", "annotation_horizontal.tsv"))
+  stopifnot(identical(saved_horizontal, horizontal),
+            identical(study_manifest$inputs$annotations$horizontal, sha256_file(horizontal_path)))
   stopifnot(identical(study_manifest$kind, "study"),
             identical(study_manifest$environment$git_commit, expected_commit),
             identical(study_manifest$environment$code_sha256, biostats_code_checksums(repo_root)),
@@ -208,6 +261,13 @@ local({
             identical(sha256_file(file.path(study_dir, "tables", "pca_scores.tsv")), study_scores),
             completed_run(child_dir, first_child),
             identical(execute_biostats_run(config), child_dir))
+  write_tsv(horizontal[-7L, ], horizontal_path)
+  reject_command("run-recipes", c("--recipe-dir", shQuote(batch)))
+  stopifnot(!file.exists(file.path(study_config$paths$output_root, "dashboard")))
+  for (existing in list(study_config, config))
+    invalid_horizontal(execute_biostats_run(existing), "missing quantified feature IDs: f6")
+  stopifnot(completed_run(study_dir, study_hash), completed_run(child_dir, first_child))
+  write_tsv(horizontal, horizontal_path)
   label_only <- config
   label_only$recipe$presentation <- list(description = "Same comparison with a new display label")
   stopifnot(identical(build_run_identity(label_only)$run_hash, first_child))

@@ -13,6 +13,6 @@ feature_id_column: row ID
 annotations:
   canopus: results/sirius/canopus_structure_summary.tsv
   structures: results/sirius/structure_identifications.tsv
-  # Optional saved consensus counts and all source-specific _SMILES depictions:
-  # horizontal: results/tmp/mapp_batch_XXXXX_met_annot_unified_horizontal.tsv
+  # Required for every quantified feature, including explicit zero scores.
+  horizontal: results/tmp/mapp_batch_XXXXX_met_annot_unified_horizontal.tsv
 

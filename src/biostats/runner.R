@@ -82,6 +82,17 @@ build_run_identity <- function(config) {
 
 validate_biostats_run <- function(config) {
   validate_recipe_config(config$recipe)
+  horizontal <- horizontal_path(config$dataset$annotations[["horizontal"]])
+  if (identical(config$recipe$kind, "comparison")) {
+    # Comparisons reuse saved intensities. Read only the current feature IDs for coverage.
+    column <- config$dataset$feature_id_column %||% "row ID"
+    quantification <- config$dataset$quantification
+    header <- names(utils::read.csv(quantification, nrows = 0, check.names = FALSE))
+    if (!column %in% header) stop("Feature ID column not found: ", column, call. = FALSE)
+    features <- utils::read.csv(quantification, check.names = FALSE,
+                                colClasses = ifelse(header == column, "character", "NULL"))
+    read_horizontal_annotations(horizontal, features[[column]])
+  }
   if (isTRUE(config$recipe$analyses$plsda$enabled) ||
       isTRUE(config$recipe$analyses$pca$enabled)) assert_packages("ropls")
   identity <- build_run_identity(config)

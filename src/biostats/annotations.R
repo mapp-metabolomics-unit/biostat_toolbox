@@ -119,25 +119,50 @@ normalize_annotations <- function(dataset) {
   candidates
 }
 
-# Export every horizontal row: one feature can have several structure candidates.
-# Candidate rows remain separate; combining them here would multiply source counts.
-horizontal_annotation_summary <- function(table) {
-  if (is.null(table)) return(NULL)
+horizontal_error <- function(...) {
+  stop(..., "\nlaunch met annot unifier", call. = FALSE)
+}
+
+horizontal_path <- function(path, base = getwd()) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(trimws(path)))
+    horizontal_error("Missing dataset.annotations.horizontal path.")
+  if (!startsWith(path, "/")) path <- file.path(base, path)
+  if (!file_test("-f", path) || file.access(path, 4L) != 0L)
+    horizontal_error("Cannot read horizontal annotations at ", path)
+  normalizePath(path, mustWork = TRUE)
+}
+
+read_horizontal_annotations <- function(path, feature_ids) {
+  table <- tryCatch(utils::read.delim(path, check.names = FALSE, colClasses = "character",
+                                      row.names = NULL, fill = FALSE),
+                    error = function(error) horizontal_error("Cannot read horizontal annotations at ", path,
+                                                             ". ", conditionMessage(error)))
   required <- c("feature_id", "sources_number_IK2D")
-  if (!all(required %in% names(table))) stop("Horizontal annotations lack feature_id or sources_number_IK2D.", call. = FALSE)
-  ids <- trimws(as.character(table$feature_id))
-  if (anyNA(ids) || any(!nzchar(ids)))
-    stop("Horizontal annotation feature IDs must be non-empty.", call. = FALSE)
-  counts <- suppressWarnings(as.numeric(table$sources_number_IK2D))
-  if (any(!is.na(table$sources_number_IK2D) & (is.na(counts) | !is.finite(counts) |
-                                                    counts < 0 | counts != floor(counts))))
-    stop("Horizontal sources_number_IK2D must contain nonnegative whole counts or be missing.", call. = FALSE)
+  missing <- setdiff(required, names(table))
+  if (length(missing)) horizontal_error("Missing horizontal column(s): ", paste(missing, collapse = ", "))
+  if (anyDuplicated(names(table))) horizontal_error("Duplicate horizontal column names.")
+  ids <- trimws(table$feature_id)
+  if (anyNA(ids) || any(!nzchar(ids))) horizontal_error("Horizontal candidate has a missing feature ID.")
+  absent <- setdiff(feature_ids, ids)
+  if (length(absent)) horizontal_error("Horizontal table is missing quantified feature IDs: ", paste(absent, collapse = ", "))
+  values <- trimws(table$sources_number_IK2D)
+  missing <- is.na(values) | !nzchar(values)
+  if (any(missing)) horizontal_error("Horizontal candidate has a missing score for feature ID(s): ",
+                                     paste(unique(ids[missing]), collapse = ", "))
+  counts <- suppressWarnings(as.numeric(values))
+  invalid <- !counts %in% 0:3
+  if (any(invalid)) horizontal_error("Horizontal candidate has an invalid score (expected an integer from 0 to 3) for feature ID(s): ",
+                                     paste(unique(ids[invalid]), collapse = ", "))
+  table$feature_id <- ids
+  table$sources_number_IK2D <- as.integer(counts)
+  table
+}
+
+horizontal_annotation_summary <- function(table) {
+  required <- c("feature_id", "sources_number_IK2D")
   fields <- unique(c(required, intersect(c("sources_IK2D", "gnps_IK2D", "isdb_IK2D", "sirius_IK2D",
                                            "isdb_libname", "isdb_score_taxo", "isdb_organism_name",
                                            "isdb_organism_wikidata"), names(table)),
                      grep("_smiles$", names(table), value = TRUE, ignore.case = TRUE)))
-  result <- table[, fields, drop = FALSE]
-  result$feature_id <- ids
-  result$sources_number_IK2D <- counts
-  result
+  table[, fields, drop = FALSE]
 }

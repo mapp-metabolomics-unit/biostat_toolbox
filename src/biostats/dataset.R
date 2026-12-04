@@ -80,16 +80,15 @@ read_mzmine_dataset <- function(dataset_config, sample_plan = NULL) {
   variable_metadata$feature_id <- feature_ids
   rownames(variable_metadata) <- feature_ids
 
-  annotation_tables <- list()
-  for (annotation_name in names(dataset_config$annotations %||% list())) {
+  annotation_tables <- list(horizontal = read_horizontal_annotations(dataset_config$annotations[["horizontal"]], feature_ids))
+  for (annotation_name in setdiff(names(dataset_config$annotations), "horizontal")) {
     annotation_path <- dataset_config$annotations[[annotation_name]]
     if (is.null(annotation_path)) next
     # SIRIUS structure names contain literal, unescaped quotation marks. Its
     # export is tab-delimited, not quoted TSV; quote parsing can swallow rows.
     annotation_tables[[annotation_name]] <- utils::read.delim(
       annotation_path, check.names = FALSE, stringsAsFactors = FALSE,
-      quote = if (identical(annotation_name, "structures")) "" else "\"",
-      colClasses = if (identical(annotation_name, "horizontal")) c(feature_id = "character") else NA)
+      quote = if (identical(annotation_name, "structures")) "" else "\"")
   }
 
   dataset <- list(

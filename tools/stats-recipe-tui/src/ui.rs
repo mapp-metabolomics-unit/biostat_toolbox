@@ -928,10 +928,11 @@ impl Screen {
                     .cloned()
                     .unwrap_or_default();
                 let current = self.model.annotations.get(&key).and_then(Option::as_ref);
+                let optional = key != "horizontal";
                 let selected = current
                     .and_then(|path| paths.iter().position(|p| p == path))
-                    .map_or(0, |i| i + 1);
-                let names = std::iter::once("None".into())
+                    .map_or(0, |index| index + usize::from(optional));
+                let names = optional.then(|| "None".into()).into_iter()
                     .chain(paths.iter().map(|p| p.display().to_string()))
                     .collect();
                 self.chooser(
@@ -1036,13 +1037,8 @@ impl Screen {
                 root[parent][key] = json!(choices[selected]);
             }
             ChoosePurpose::Annotation(key) => {
-                let path: Option<PathBuf> = if selected == 0 {
-                    None
-                } else {
-                    self.model.annotation_candidates[&key]
-                        .get(selected - 1)
-                        .cloned()
-                };
+                let path: Option<PathBuf> = selected.checked_sub(usize::from(key != "horizontal"))
+                    .and_then(|index| self.model.annotation_candidates[&key].get(index)).cloned();
                 self.model.annotations.insert(key, path);
             }
         }

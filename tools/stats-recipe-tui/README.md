@@ -14,6 +14,8 @@ For a new study, the default metadata is `<batch>/metadata/treated/<batch-name>_
 
 The default quantification is the first CSV in `results/mzmine` whose header contains `row ID` and at least one `<filename> Peak height` or `<filename> Peak area` column. If a batch also contains a newer MZmine `_full_feature_table.csv` (with `id` and `datafile:<filename>:height` columns), the builder skips it and selects a compatible quantification export such as `_iimn_gnps_quant.csv`. Confirm the selected CSV under **Inputs**. The full feature table is not accepted by the current Biostats reader; when no compatible CSV exists, export one from MZmine rather than renaming columns.
 
+A study requires a horizontal agreement table matching `results/tmp/*_met_annot_unified_horizontal.tsv`. If it is missing, launch met annot unifier for the batch and reopen the builder. When several tables match, confirm the selected file on **Settings**. A comparison inherits the exact table sealed by its study. If the study did not include one, generate the table and run a new study before creating comparisons.
+
 After running the study's printed `validate`, `plan`, `run` commands from `biostats/`, copy the **full** study `run_hash` shown by `plan`. From the toolbox root, open its comparison builder:
 
 ```bash

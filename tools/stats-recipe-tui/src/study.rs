@@ -136,6 +136,11 @@ impl Study {
         dataset["batch_dir"] = json!("../..");
         dataset["metadata"] = json!(metadata);
         dataset["quantification"] = json!(quant);
+        effective
+            .get("annotations")
+            .and_then(|annotations| annotations["horizontal"].as_str())
+            .filter(|source| !source.is_empty())
+            .context(crate::model::MISSING_HORIZONTAL)?;
         if let Some(annotations) = effective.get("annotations") {
             let items = annotations.as_object().context("Invalid study annotations")?;
             let expected = inputs.get("annotations").context("Missing study annotation checksums")?;
@@ -145,8 +150,13 @@ impl Study {
                     relative.insert(name.clone(), Value::Null);
                     continue;
                 }
-                let (path, name_relative) = checked_source(batch, original_batch,
-                    source.as_str().context("Invalid study annotation path")?)?;
+                let source = checked_source(batch, original_batch,
+                    source.as_str().context("Invalid study annotation path")?);
+                let (path, name_relative) = if name == "horizontal" {
+                    source.context(crate::model::MISSING_HORIZONTAL)?
+                } else {
+                    source?
+                };
                 let digest = expected.get(name).and_then(Value::as_str).filter(|value| hash(value)).context("Missing study annotation checksum")?;
                 if checksum(&path)? != digest { bail!("Study annotation changed: {}", path.display()); }
                 relative.insert(name.clone(), json!(name_relative));

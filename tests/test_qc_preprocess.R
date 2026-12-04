@@ -29,7 +29,7 @@ fixture <- function() {
   rownames(raw) <- sample
   list(raw = raw, sample_metadata = metadata,
        variable_metadata = data.frame(feature_id = colnames(raw), row.names = colnames(raw)),
-       annotations = list())
+       annotations = list(horizontal = data.frame(feature_id = colnames(raw), sources_number_IK2D = 0L)))
 }
 
 base_recipe <- function() {

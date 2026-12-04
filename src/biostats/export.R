@@ -9,7 +9,7 @@ export_results <- function(dataset, processed, analyses, manifest, directory) {
   candidates <- normalize_annotations(dataset)
   if (nrow(candidates)) write_tsv(candidates, file.path(directory, "tables", "annotation_candidates.tsv"))
   horizontal <- horizontal_annotation_summary(dataset$annotations$horizontal)
-  if (!is.null(horizontal)) write_tsv(horizontal, file.path(directory, "tables", "annotation_horizontal.tsv"))
+  write_tsv(horizontal, file.path(directory, "tables", "annotation_horizontal.tsv"))
   write_tsv(dataset$sample_metadata, file.path(directory, "tables", "sample_metadata.tsv"))
   # The analysis metadata below contains only retained features; raw peak plots also need
   # source metadata for features removed by blank or QC filtering.

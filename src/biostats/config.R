@@ -437,7 +437,8 @@ resolve_biostats_config <- function(dataset_yaml, recipe_yaml, repo_root) {
   if (!is.list(annotations) || (length(annotations) && (is.null(names(annotations)) || anyNA(names(annotations)) ||
       any(!nzchar(names(annotations))) || anyDuplicated(names(annotations)))))
     stop("dataset.annotations must map unique source names to paths.", call. = FALSE)
-  for (name in names(annotations)) if (!is.null(annotations[[name]])) config_text(annotations[[name]], paste0("dataset.annotations.", name))
+  for (name in setdiff(names(annotations), "horizontal"))
+    if (!is.null(annotations[[name]])) config_text(annotations[[name]], paste0("dataset.annotations.", name))
   if (identical(recipe$kind, "study") && !is.null(recipe$design))
     stop("Study recipe must not author design; set display_group instead.", call. = FALSE)
   if (identical(recipe$kind, "comparison") && !is.null(recipe$preprocessing))
@@ -453,7 +454,8 @@ resolve_biostats_config <- function(dataset_yaml, recipe_yaml, repo_root) {
   dataset$batch_dir <- batch_dir
   dataset$metadata <- resolve_input(dataset$metadata)
   dataset$quantification <- resolve_input(dataset$quantification)
-  if (length(annotations)) dataset$annotations <- lapply(annotations, function(value) if (is.null(value)) NULL else resolve_input(value))
+  annotations[["horizontal"]] <- horizontal_path(annotations[["horizontal"]], batch_dir)
+  dataset$annotations <- lapply(annotations, function(value) if (is.null(value)) NULL else resolve_input(value))
 
   output_root <- file.path(batch_dir, "results", "stats")
 

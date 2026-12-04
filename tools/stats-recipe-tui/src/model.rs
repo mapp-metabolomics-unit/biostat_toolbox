@@ -10,6 +10,9 @@ use sha2::{Digest, Sha256};
 use crate::data::{self, Table};
 use crate::study::Study;
 
+pub(crate) const MISSING_HORIZONTAL: &str =
+    "Horizontal agreement table required. Please launch met annot unifier for this batch.";
+
 pub struct Group {
     pub source: String,
     pub first: String,
@@ -25,6 +28,7 @@ pub struct StudyFilter {
 
 pub struct Plan {
     pub folder: PathBuf,
+    horizontal_path: PathBuf,
     pub hash: String,
     pub existing: bool,
     pub dataset: Value,
@@ -72,6 +76,9 @@ impl Plan {
     }
 
     pub fn save(&self) -> Result<()> {
+        if !self.horizontal_path.is_file() {
+            bail!(MISSING_HORIZONTAL);
+        }
         if self.existing {
             return self.verify_existing();
         }
@@ -350,6 +357,9 @@ impl Model {
             .context("No MZmine quantification CSV files found")?;
         let table = Table::read_tsv(&metadata_path)?;
         let annotation_candidates = annotation_paths(&batch)?;
+        if metadata_source.is_none() && annotation_candidates["horizontal"].is_empty() {
+            bail!(MISSING_HORIZONTAL);
+        }
         let annotations = annotation_candidates
             .iter()
             .map(|(key, paths)| (key.clone(), paths.first().cloned()))
@@ -1024,6 +1034,22 @@ impl Model {
     }
 
     pub fn plan(&self) -> Result<Plan> {
+        let horizontal_path = if let Some(study) = &self.study {
+            self.batch.join(
+                study.dataset["annotations"]["horizontal"]
+                    .as_str()
+                    .context(MISSING_HORIZONTAL)?,
+            )
+        } else {
+            self.annotations
+                .get("horizontal")
+                .and_then(Option::as_ref)
+                .context(MISSING_HORIZONTAL)?
+                .clone()
+        };
+        if !horizontal_path.is_file() {
+            bail!(MISSING_HORIZONTAL);
+        }
         let columns = &self.table.columns;
         if self.aliases.iter().any(|i| *i >= columns.len())
             || self.aliases.iter().collect::<HashSet<_>>().len() != 3
@@ -1294,6 +1320,7 @@ impl Model {
             .map(|action| format!("{prefix}{action}{options}"))
             .collect::<Vec<_>>();
         let plan = Plan {
+            horizontal_path,
             folder,
             hash,
             existing: false,
@@ -1322,11 +1349,62 @@ impl Model {
 mod tests {
     use super::*;
 
+    fn write_horizontal(batch: &Path) -> Result<PathBuf> {
+        let folder = batch.join("results/tmp");
+        fs::create_dir_all(&folder)?;
+        let path = folder.join("batch_met_annot_unified_horizontal.tsv");
+        fs::write(&path, "feature_id\tagreement_score\n1\t1\n")?;
+        Ok(path)
+    }
+
+    #[test]
+    fn study_requires_horizontal_before_loading_and_saving() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let batch = temp.path().join("mapp_project_test/mapp_batch_test");
+        fs::create_dir_all(batch.join("metadata/treated"))?;
+        fs::create_dir_all(batch.join("results/mzmine"))?;
+        fs::write(batch.join("metadata/treated/mapp_batch_test_metadata.tsv"),
+            "filename\tsample_id\tsample_type\nA.mzML\tA\tsample\nB.mzML\tB\tsample\nQ.mzML\tQ\tQC\nZ.mzML\tZ\tblank\n")?;
+        fs::write(
+            batch.join("results/mzmine/quant.csv"),
+            "row ID,A.mzML Peak area,B.mzML Peak area,Q.mzML Peak area,Z.mzML Peak area\n",
+        )?;
+        assert!(Model::load(&batch)
+            .err()
+            .expect("missing horizontal")
+            .to_string()
+            .contains("launch met annot unifier"));
+        let horizontal = write_horizontal(&batch)?;
+        let mut model = Model::load(&batch)?;
+        model.prep["qc_rsd_filter"]["enabled"] = json!(false);
+        model.prep["blank_filter"]["enabled"] = json!(false);
+        let plan = model.plan()?;
+        assert_eq!(
+            plan.dataset["annotations"]["horizontal"],
+            "results/tmp/batch_met_annot_unified_horizontal.tsv"
+        );
+        fs::remove_file(horizontal)?;
+        assert!(model
+            .plan()
+            .err()
+            .expect("removed horizontal")
+            .to_string()
+            .contains("launch met annot unifier"));
+        assert!(plan
+            .save()
+            .unwrap_err()
+            .to_string()
+            .contains("launch met annot unifier"));
+        assert!(!plan.folder.exists());
+        Ok(())
+    }
+
     #[test]
     fn study_defaults_to_compatible_mzmine_quantification() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let batch = temp.path().join("mapp_project_00050/mapp_batch_00285");
         fs::create_dir_all(batch.join("metadata/treated"))?;
+        write_horizontal(&batch)?;
         fs::create_dir_all(batch.join("results/mzmine"))?;
         fs::write(
             batch.join("metadata/treated/mapp_batch_00285_metadata.tsv"),
@@ -1354,6 +1432,7 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let batch = temp.path().join("mapp_project_filters/mapp_batch_filters");
         fs::create_dir_all(batch.join("metadata/treated"))?;
+        write_horizontal(&batch)?;
         fs::create_dir_all(batch.join("results/mzmine"))?;
         let rows = [
             ("A", "sample", "I1", "Green"),
@@ -1416,6 +1495,7 @@ mod tests {
         let treated = batch.join("metadata/treated");
         fs::create_dir_all(&treated)?;
         fs::create_dir_all(batch.join("results/mzmine"))?;
+        write_horizontal(&batch)?;
         let cleaned = treated.join("cleaned-metadata.tsv");
         fs::write(&cleaned, "filename\tsample_id\tsample_type\nA.mzML\tA\tsample\n")?;
         fs::write(batch.join("results/mzmine/quant.csv"), "row ID,A.mzML Peak height\n")?;
@@ -1442,6 +1522,7 @@ mod tests {
         let batch = temp.path().join("mapp_project_test/mapp_batch_test");
         fs::create_dir_all(batch.join("metadata/treated"))?;
         fs::create_dir_all(batch.join("results/mzmine"))?;
+        let horizontal = write_horizontal(&batch)?;
         let source = batch.join("metadata/treated/mapp_batch_test_metadata.tsv");
         fs::write(&source, concat!(
             "filename\tsample_id\tsample_type\tindividual_id\tcondition\tphase\tcollection_date\n",
@@ -1493,10 +1574,11 @@ mod tests {
         effective_dataset["batch_dir"] = json!(batch.canonicalize()?.to_str());
         effective_dataset["metadata"] = json!(metadata.to_str());
         effective_dataset["quantification"] = json!(quant.to_str());
+        effective_dataset["annotations"]["horizontal"] = json!(horizontal.canonicalize()?);
         let manifest = json!({
             "kind": "study", "schema_version": "1.0.0", "status": "complete",
             "hashes": {"run_hash": study_hash, "dataset_hash": "b".repeat(64), "preprocess_hash": "c".repeat(64)},
-            "inputs": {"metadata": digest(&metadata)?, "quantification": digest(&quant)?, "annotations": {}},
+            "inputs": {"metadata": digest(&metadata)?, "quantification": digest(&quant)?, "annotations": {"horizontal": digest(&horizontal)?}},
             "effective_dataset": effective_dataset,
             "effective_recipe": {"kind": "study", "preprocessing": plan.recipe["preprocessing"], "analyses": plan.recipe["analyses"]},
             "outputs": {"tables/sample_metadata.tsv": digest(&output)?,
@@ -1508,6 +1590,21 @@ mod tests {
             "run_hash": study_hash, "content_sha256": "d".repeat(64)
         }))?)?;
         assert!(Model::load_comparison(&batch, "a").is_err());
+        let mut missing = manifest.clone();
+        missing["effective_dataset"]["annotations"] = json!({});
+        fs::write(
+            study_dir.join("manifest.yaml"),
+            serde_json::to_vec(&missing)?,
+        )?;
+        assert!(Model::load_comparison(&batch, &study_hash)
+            .err()
+            .expect("unscored study")
+            .to_string()
+            .contains("launch met annot unifier"));
+        fs::write(
+            study_dir.join("manifest.yaml"),
+            serde_json::to_vec(&manifest)?,
+        )?;
         let mut comparison = Model::load_comparison(&batch, &study_hash)?;
         assert_eq!(comparison.metadata_path, metadata);
         assert!(comparison.plan().is_err()); // Inferential designs require explicit certification.
