@@ -179,16 +179,26 @@ local({
   }
   write_tsv(horizontal[-7L, ], horizontal_path)
   invalid_horizontal(execute_biostats_run(study_config), "missing quantified feature IDs: f6")
-  reject_command <- function(command, arguments) {
+  reject_command <- function(command, arguments, reason = "missing quantified feature IDs: f6") {
     output <- suppressWarnings(system2(file.path(R.home("bin"), "Rscript"),
       c(shQuote(file.path(repo_root, "src", "mapp_stats.R")), command,
         "--dataset", shQuote(dataset_path), arguments), stdout = TRUE, stderr = TRUE))
     stopifnot(identical(attr(output, "status"), 1L),
               any(grepl("launch met annot unifier", output, fixed = TRUE)),
-              any(grepl("missing quantified feature IDs: f6", output, fixed = TRUE)))
+              any(grepl(reason, output, fixed = TRUE)))
+    output
   }
   for (command in c("validate", "plan", "run"))
     reject_command(command, c("--recipe", shQuote(study_path)))
+  extra <- horizontal[rep(1L, 2000L), ]
+  extra$feature_id <- sprintf("candidate-%04d", seq_len(nrow(extra)))
+  extra$sources_number_IK2D <- NA_integer_
+  write_tsv(rbind(horizontal, extra), horizontal_path)
+  diagnostic <- reject_command("validate", c("--recipe", shQuote(study_path)), "missing score")
+  stopifnot(identical(diagnostic[[1L]], "Error: launch met annot unifier"),
+            any(grepl("candidate-0001", diagnostic, fixed = TRUE)),
+            any(grepl("1995 more", diagnostic, fixed = TRUE)),
+            !any(grepl("candidate-0006", diagnostic, fixed = TRUE)))
   broken <- horizontal
   broken$feature_id[2] <- ""
   write_tsv(broken, horizontal_path)

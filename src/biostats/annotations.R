@@ -120,7 +120,16 @@ normalize_annotations <- function(dataset) {
 }
 
 horizontal_error <- function(...) {
-  stop(..., "\nlaunch met annot unifier", call. = FALSE)
+  stop("launch met annot unifier\n", ..., call. = FALSE)
+}
+
+horizontal_id_preview <- function(ids) {
+  ids <- unique(ids)
+  shown <- head(ids, 5L)
+  long <- nchar(shown) > 32L
+  shown[long] <- paste0(substr(shown[long], 1L, 29L), "...")
+  remaining <- length(ids) - length(shown)
+  paste0(paste(shown, collapse = ", "), if (remaining) sprintf(" (%d more)", remaining))
 }
 
 horizontal_path <- function(path, base = getwd()) {
@@ -144,15 +153,15 @@ read_horizontal_annotations <- function(path, feature_ids) {
   ids <- trimws(table$feature_id)
   if (anyNA(ids) || any(!nzchar(ids))) horizontal_error("Horizontal candidate has a missing feature ID.")
   absent <- setdiff(feature_ids, ids)
-  if (length(absent)) horizontal_error("Horizontal table is missing quantified feature IDs: ", paste(absent, collapse = ", "))
+  if (length(absent)) horizontal_error("Horizontal table is missing quantified feature IDs: ", horizontal_id_preview(absent))
   values <- trimws(table$sources_number_IK2D)
   missing <- is.na(values) | !nzchar(values)
   if (any(missing)) horizontal_error("Horizontal candidate has a missing score for feature ID(s): ",
-                                     paste(unique(ids[missing]), collapse = ", "))
+                                     horizontal_id_preview(ids[missing]))
   counts <- suppressWarnings(as.numeric(values))
   invalid <- !counts %in% 0:3
   if (any(invalid)) horizontal_error("Horizontal candidate has an invalid score (expected an integer from 0 to 3) for feature ID(s): ",
-                                     paste(unique(ids[invalid]), collapse = ", "))
+                                     horizontal_id_preview(ids[invalid]))
   table$feature_id <- ids
   table$sources_number_IK2D <- as.integer(counts)
   table
