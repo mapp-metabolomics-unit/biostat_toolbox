@@ -76,7 +76,7 @@ def _mean_sd_cv(values):
     if count == 1:
         return mean, None, None
     deviation = sqrt(fsum((value - mean) ** 2 for value in values) / (count - 1))
-    return mean, deviation, 100 * deviation / mean if mean else None
+    return mean, deviation, 100 * deviation / mean if mean > 0 else None
 
 
 def _within_level_precision(calibration):

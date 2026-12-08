@@ -139,6 +139,17 @@ class Calibration(unittest.TestCase):
         self.assertIsNone(first['cv_back_calculated_percent'])
         self.assertAlmostEqual(first['mean_bias_percent'], -100)
 
+    def test_precision_has_no_back_calculated_cv_when_the_mean_is_negative(self):
+        # A steep upper curve puts the intercept above the lowest level, as in unweighted wide-range fits.
+        report = fit_curve(standards([0.1] * 3 + [10] * 3 + [20] * 3, [0.5, 1, 1.5] + [100] * 3 + [150] * 3),
+                           [], 'none', None, None)
+        first = report['precision'][0]
+        self.assertEqual(first['fitted'], 3)
+        self.assertLess(first['mean_back_calculated'], 0)
+        self.assertGreater(first['sd_back_calculated'], 0)
+        self.assertIsNone(first['cv_back_calculated_percent'])
+        self.assertAlmostEqual(first['cv_area_percent'], 50)
+
     def test_unidentifiable_curves_preserve_measurements_without_estimates(self):
         cases = [([], [], 'three distinct'),
                  ([1, 1, 2, 4], [1, 2, 3, 0], 'three distinct'),
