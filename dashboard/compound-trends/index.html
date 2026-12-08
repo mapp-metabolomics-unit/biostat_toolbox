@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Compound trends | MAPP</title>
+  <link rel="stylesheet" href="trends.css">
+  <script defer src="trends.js"></script>
+</head>
+<body>
+  <a class="skip" href="#plots">Skip to compound plots</a>
+  <header class="masthead">
+    <div class="bound masthead-inner">
+      <div class="wordmark"><span class="mark" aria-hidden="true">M</span> MAPP <span class="divider" aria-hidden="true">/</span> <span class="series">Metabolomics</span></div>
+      <a href="data.json" download>Download dataset <span aria-hidden="true">↓</span></a>
+    </div>
+  </header>
+  <main class="bound">
+    <section class="intro" aria-labelledby="page-heading">
+      <p class="eyebrow">Batch atlas <span aria-hidden="true">·</span> Biological samples</p>
+      <h1 id="page-heading">Compound trends</h1>
+      <p class="lead">Explore each compound’s median response across metadata groups or individual biological samples.</p>
+      <p id="batch" hidden></p>
+    </section>
+    <p id="status" role="status" aria-live="polite">Loading compound data…</p>
+    <noscript>Enable JavaScript to view compound plots or <a href="data.json" download>download the dataset</a>.</noscript>
+    <div id="workspace" hidden>
+      <section class="controls" aria-labelledby="display-heading">
+        <div><p class="eyebrow">Plot settings</p><h2 id="display-heading">Compare by</h2></div>
+        <div class="field"><label for="group-select">Group samples by</label><select id="group-select"></select></div>
+        <div class="field"><label for="metric-select">Measurement</label><select id="metric-select"><option value="estimate">In-range nominal estimate</option><option value="area">Raw MZmine peak area</option></select></div>
+      </section>
+      <div class="scope"><strong id="unit"></strong><p id="metric-note"></p><p>Only biological samples contribute. Each sample contributes the median of its eligible injections. Each bar is the median of those sample values. Counts show contributing samples out of all samples in the group.</p></div>
+      <nav aria-label="Compound sections"><a href="#comparison">Compare compounds</a><a href="#plots">Fitted compounds <span class="count" id="fitted-count"></span></a><a href="#unfitted">Without a fit <span class="count" id="unfitted-count"></span></a></nav>
+      <section id="comparison" aria-labelledby="comparison-heading">
+        <div class="section-heading"><h2 id="comparison-heading">Compare compounds</h2></div>
+        <p>Compare selected compounds within each group on one shared scale. Individual cards below use separate scales.</p>
+        <fieldset><legend>Compounds to display</legend><button id="comparison-all" type="button">Select all</button> <button id="comparison-none" type="button">Clear selection</button><div id="comparison-options"></div></fieldset>
+        <div id="comparison-plot"></div>
+      </section>
+      <section id="plots" aria-labelledby="plots-heading"><div class="section-heading"><p class="eyebrow">Profiles</p><h2 id="plots-heading">Fitted compounds</h2></div><div id="fitted-cards" class="cards"></div></section>
+      <section id="unfitted" aria-labelledby="unfitted-heading"><div class="section-heading"><p class="eyebrow">Inventory</p><h2 id="unfitted-heading">Without a fit</h2></div><div id="unfitted-cards" class="cards"></div></section>
+      <details id="provenance"><summary>Dataset provenance</summary><h3>Wikidata source revisions</h3><ul id="reference-revisions"></ul><pre id="provenance-content"></pre></details>
+    </div>
+  </main>
+</body>
+</html>

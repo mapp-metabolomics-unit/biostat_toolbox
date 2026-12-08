@@ -693,21 +693,10 @@
     }
     return star;
   }
-  const smilesEncoder = new TextEncoder();
-  const smilesBuffer = new Uint8Array(5001);
+  const {usableSmiles, depictionUrl} = structureDepiction;
   let hoverFields = new Set(['row m/z','row retention time']);
   let hoverSource = '';
   let hoverCard = null;
-  function depictionUrl(smiles, width, height) {
-    return 'https://api.naturalproducts.net/latest/depict/2D?smiles='+
-      encodeURIComponent(smiles)+'&toolkit=rdkit&width='+width+'&height='+height;
-  }
-  function usableSmiles(value) {
-    const smiles = text(value).trim();
-    if (!smiles || smiles.length > 5000 || ['na','null','none'].includes(smiles.toLowerCase())) return '';
-    const result = smilesEncoder.encodeInto(smiles,smilesBuffer);
-    return result.read === smiles.length && result.written <= 5000 ? smiles : '';
-  }
   function hideFeatureHover() { hoverCard?.remove(); hoverCard = null; }
   function fillHoverSettings(index) {
     const fields = $('hover-field-choices');

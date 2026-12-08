@@ -54,7 +54,7 @@ local({
     dir.create(file.path(toolbox, directory), recursive = TRUE, showWarnings = FALSE)
   for (directory in c("src/biostats", "dashboard")) {
     files <- list.files(file.path(source_root, directory), full.names = TRUE)
-    stopifnot(all(file.copy(files, file.path(toolbox, directory))))
+    stopifnot(all(file.copy(files, file.path(toolbox, directory), recursive = TRUE)))
   }
   for (path in c("src/mapp_stats.R", "biostats/renv.lock",
                  "scripts/publish_stats_dashboard.R", ".gitignore"))
