@@ -502,6 +502,16 @@
     if (compound.calibration.length) {
       table(section, [['filename', 'Injection'], ['level', levelAxis], ['area', areaAxis], ['included', 'Included in fit'], ['exclusion', 'Reason for exclusion'], ['residual', 'Residual'], ['back_calculated', 'Back-calculated level'], ['bias_percent', 'Bias (%)']], compound.calibration);
     }
+    if (compound.precision?.length) {
+      const precision = card(container, 'Within-level precision');
+      table(precision, [
+        ['level', 'Level'], ['injections', 'Injections'], ['detected', 'Detected'],
+        ['mean_area', 'Mean area'], ['sd_area', 'SD area'], ['cv_area_percent', 'CV area (%)'],
+        ['fitted', 'Fitted'], ['mean_back_calculated', 'Mean back-calculated level'],
+        ['sd_back_calculated', 'SD back-calculated level'], ['cv_back_calculated_percent', 'CV back-calculated (%)'],
+        ['mean_bias_percent', 'Mean bias (%)']
+      ], compound.precision);
+    }
     if (!compound.model && !compound.samples.length) return;
     const estimates = card(container, 'Blank, QC and sample estimates');
     estimates.append(element('p', 'Estimates are relative to the fitted mixture scale. Interpret each estimate with its range flag. A dash denotes an unavailable value.', 'note'));
