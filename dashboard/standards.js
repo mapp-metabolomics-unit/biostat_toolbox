@@ -216,6 +216,11 @@
     }
   }
 
+  /** Shows a summary statistic as a whole number from 1000 upwards and with four significant digits below. */
+  function rounded(value) {
+    return Math.abs(value) >= 1000 ? String(Math.round(value)) : String(Number(value.toPrecision(4)));
+  }
+
   function table(container, columns, rows, empty) {
     if (!rows.length) {
       container.append(element('p', empty, 'note'));
@@ -232,7 +237,7 @@
     const body = grid.createTBody();
     for (const record of rows) {
       const row = body.insertRow();
-      for (const [field] of columns) row.insertCell().textContent = record[field] == null ? '—' : display(record[field]);
+      for (const [field, , format = display] of columns) row.insertCell().textContent = record[field] == null ? '—' : format(record[field]);
     }
     wrapper.append(grid);
     container.append(wrapper);
@@ -506,10 +511,10 @@
       const precision = card(container, 'Within-level precision');
       table(precision, [
         ['level', 'Level'], ['injections', 'Injections'], ['detected', 'Detected'],
-        ['mean_area', 'Mean area'], ['sd_area', 'SD area'], ['cv_area_percent', 'CV area (%)'],
-        ['fitted', 'Fitted'], ['mean_back_calculated', 'Mean back-calculated level'],
-        ['sd_back_calculated', 'SD back-calculated level'], ['cv_back_calculated_percent', 'CV back-calculated (%)'],
-        ['mean_bias_percent', 'Mean bias (%)']
+        ['mean_area', 'Mean area', rounded], ['sd_area', 'SD area', rounded], ['cv_area_percent', 'CV area (%)', rounded],
+        ['fitted', 'Fitted'], ['mean_back_calculated', 'Mean back-calculated level', rounded],
+        ['sd_back_calculated', 'SD back-calculated level', rounded], ['cv_back_calculated_percent', 'CV back-calculated (%)', rounded],
+        ['mean_bias_percent', 'Mean bias (%)', rounded]
       ], compound.precision);
     }
     if (!compound.model && !compound.samples.length) return;
