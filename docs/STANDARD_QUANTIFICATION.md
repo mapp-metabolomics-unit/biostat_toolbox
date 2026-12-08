@@ -75,6 +75,20 @@ Reload the same page. Check the observed calibration points, fitted interval, re
 
 The current batch report is `results/stats/standards/report.json`. The versionable recipe is `recipes/standards/`. Keep `inputs.json`, `assignments.tsv`, `levels.tsv`, `review.json` and `review_sha256.json` with the researcher repository. The input paths resolve relative to the batch and the batch path resolves relative to the recipe. Fitting a copied batch uses the saved review and checksummed tabular inputs, without reading the original `mzML` files. A new chromatogram extraction also requires the source `mzML` files with the recorded checksums.
 
+### Suggest a calibration range
+
+After assigning features, preview the suggested settings. Use `--write` to save the suggested weighting and bounds for compounds with a passing range. Run `fit` to publish the results and inspect them in the dashboard.
+
+```bash
+python3 scripts/standard_quantification.py suggest-ranges --work "$WORK"
+python3 scripts/standard_quantification.py suggest-ranges --work "$WORK" --write
+python3 scripts/standard_quantification.py fit --work "$WORK"
+```
+
+The search applies ICH M10 bias and replicate criteria to every consecutive run of at least three nonzero nominal levels using `none`, `1/x` and `1/x2` weighting. An included standard passes if its absolute back-calculated bias is at most 20% at the lowest included level or 15% at any higher level. At least 75% of included standards overall must pass. At least half of the included standards at each level must also pass.
+
+The suggestion retains the most included levels. Ties go to the smallest total absolute bias across included standards, then to the earlier weighting in the order listed above, then to the lower minimum level. The suggested bounds are the lowest and highest levels the fit includes, so a level without any detection never becomes a bound. The six-level flag shows whether the fit includes at least six levels. The range is chosen using the same standards it is judged on, so treat it as a starting point for review.
+
 ## Share compound trends
 
 From the toolbox root, run `python3 scripts/standard_quantification.py trends --work "$WORK"` after fitting the saved assignment sheet. The command reads the fit and the checksummed metadata. It builds `results/stats/compound-trends/` inside the batch. Serve that directory with any static web server, or publish it with the batch documentation on GitHub Pages. Keep the directory together. The viewer uses local chemical structure drawings generated from the revision-pinned Wikidata SMILES.

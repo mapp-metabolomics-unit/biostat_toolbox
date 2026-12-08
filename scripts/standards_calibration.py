@@ -1,5 +1,6 @@
 """External calibration of raw peak areas against nominal mixture levels."""
 
+from collections import Counter
 from math import fsum, isfinite, sqrt
 
 
@@ -133,3 +134,43 @@ def fit_curve(calibrants, samples, weighting, min_level, max_level):
     return dict(status='fitted' if model else 'withheld', reason=reason,
                 model=model, calibration=calibration, precision=_within_level_precision(calibration),
                 samples=estimates)
+
+
+def suggest_range(calibrants, samples):
+    """Suggest the widest passing calibration range and summarize sample coverage."""
+    levels = sorted({row['level'] for row in calibrants if row['level'] != 0})
+    best_rank = None
+    suggestion = None
+    for start in range(len(levels) - 2):
+        minimum = levels[start]
+        for end in range(start + 2, len(levels)):
+            maximum = levels[end]
+            for priority, weighting in enumerate(('none', '1/x', '1/x2')):
+                fit = fit_curve(calibrants, (), weighting, minimum, maximum)
+                if fit['status'] != 'fitted':
+                    continue
+                model = fit['model']
+                totals = Counter()
+                passes = Counter()
+                for row in fit['calibration']:
+                    if row['included']:
+                        level = row['level']
+                        totals[level] += 1
+                        if abs(row['bias_percent']) <= (20 if level == model['min_level'] else 15):
+                            passes[level] += 1
+                passing, standards = sum(passes.values()), sum(totals.values())
+                if passing * 4 < standards * 3 or any(passes[level] * 2 < count for level, count in totals.items()):
+                    continue
+                bias = fsum(abs(row['bias_percent']) for row in fit['calibration'] if row['included'])
+                rank = (-len(totals), bias, priority, model['min_level'])
+                if best_rank is None or rank < best_rank:
+                    best_rank = rank
+                    best_model = model
+                    suggestion = dict(weighting=weighting, min_level=model['min_level'], max_level=model['max_level'],
+                                      levels=len(totals), passing=passing, standards=standards,
+                                      meets_level_minimum=len(totals) >= 6)
+    if suggestion is None:
+        return None
+    sample_counts = Counter(_sample(row, best_model)['flag'] for row in samples if row['role'] == 'sample')
+    suggestion.update({flag: sample_counts[flag] for flag in ('in_range', 'below_range', 'above_range', 'not_detected')})
+    return suggestion

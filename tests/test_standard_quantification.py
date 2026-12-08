@@ -89,6 +89,35 @@ class StandardWorkflow(unittest.TestCase):
         self.quant.write_text(self.quant.read_text() + '\n')
         self.assertIn('changed', self.invoke('fit', success=False).stderr)
 
+    def test_suggest_ranges_writes_only_suggested_settings_for_fit(self):
+        self.propose()
+        self.invoke('review', '--mzml-dir', self.batch, '--polarity', 'positive')
+        report = self.batch / 'results/stats/standards/report.json'
+        review = report.read_bytes()
+        assignments = self.work / 'assignments.tsv'
+        fields = ['qid', 'feature_id', 'evidence', 'weighting', 'min_level', 'max_level']
+        unassigned = ['Q415011', '', 'Identity unresolved', '1/x', '2', '8']
+        assigned = ['Q393336', '482', 'Individual standard coelution at 4.20 min', '1/x2', '1', '1.5']
+        table(assignments, fields, [unassigned, assigned])
+        original = assignments.read_bytes()
+
+        preview = self.invoke('suggest-ranges').stdout
+        self.assertEqual(assignments.read_bytes(), original)
+        self.assertEqual(self.invoke('suggest-ranges', '--write').stdout, preview)
+        self.assertIn('Q393336\tkaempferol\t482\tnone\t0.5\t10\t3\t3/3\tno\t1\t0\t0\t0', preview)
+        self.assertIn('Q415011\tluteolin\t\tUnassigned', preview)
+        self.assertEqual(report.read_bytes(), review)
+        with assignments.open() as source:
+            self.assertEqual(list(csv.reader(source, delimiter='\t')),
+                             [fields, unassigned, [*assigned[:3], 'none', '0.5', '10']])
+
+        self.invoke('fit')
+        fitted, unresolved = json.loads(report.read_text())['compounds']
+        self.assertEqual(fitted['status'], 'fitted')
+        self.assertEqual(fitted['model']['weighting'], 'none')
+        self.assertEqual((fitted['model']['min_level'], fitted['model']['max_level']), (0.5, 10))
+        self.assertIsNone(unresolved['model'])
+
     def test_sodium_quantifier_keeps_the_two_responses_separate(self):
         for name in self.files[:3]:
             small_spectrum(self.batch / name, 309.036958)

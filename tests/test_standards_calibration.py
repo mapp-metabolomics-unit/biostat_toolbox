@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from standards_calibration import fit_curve
+import standards_calibration
 
 
 def standards(levels, areas):
@@ -181,3 +182,51 @@ class Calibration(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     fit_curve(standards([level, 2, 3, 4], [area, 2, 3, 4]),
                               [injection(sample_area)], weighting, lower, upper)
+
+
+class RangeSuggestion(unittest.TestCase):
+    def test_suggest_excludes_saturated_top_level(self):
+        calibrants = standards([1, 2, 3, 4, 5, 6, 100] * 3, [10, 20, 30, 40, 50, 60, 60] * 3)
+        samples = [injection(35), injection(5), injection(65), injection(0),
+                   injection(35, 'quality-control', 'qc'), injection(0, 'solvent', 'blank')]
+        suggestion = standards_calibration.suggest_range(calibrants, samples)
+        self.assertEqual(suggestion, dict(weighting='none', min_level=1, max_level=6, levels=6,
+                                          passing=18, standards=18, meets_level_minimum=True,
+                                          in_range=1, below_range=1, above_range=1, not_detected=1))
+
+    def test_suggest_requires_half_the_standards_at_every_level(self):
+        # Level 3 has two 25% errors on a line of slope 10. The full fit still passes 16 of 18.
+        calibrants = standards([1, 2, 3, 4, 5, 6] * 3,
+                               [10, 20, 22.5, 40, 50, 60, 10, 20, 30, 40, 50, 60,
+                                10, 20, 37.5, 40, 50, 60])
+        suggestion = standards_calibration.suggest_range(calibrants, [])
+        self.assertEqual((suggestion['min_level'], suggestion['max_level']), (4, 6))
+
+    def test_suggest_allows_twenty_percent_at_the_lowest_level(self):
+        # Biases at level 1 are -18%, 0% and 18%. The 15% limit would leave only one pass there.
+        calibrants = standards([1, 2, 3] * 3, [8.2, 20, 30, 10, 20, 30, 11.8, 20, 30])
+        suggestion = standards_calibration.suggest_range(calibrants, [])
+        self.assertEqual((suggestion['min_level'], suggestion['max_level']), (1, 3))
+        self.assertEqual((suggestion['passing'], suggestion['standards']), (9, 9))
+        self.assertFalse(suggestion['meets_level_minimum'])
+
+    def test_suggest_returns_none_when_fewer_than_three_quarters_pass(self):
+        # At each level exactly two of four injections pass, so only six of twelve pass overall.
+        calibrants = standards([1, 2, 3] * 4, [7, 14, 21, 10, 20, 30, 10, 20, 30, 13, 26, 39])
+        self.assertIsNone(standards_calibration.suggest_range(calibrants, []))
+
+    def test_suggest_breaks_equal_width_ties_by_total_absolute_bias(self):
+        # Level 4 fails with two 25% errors. Levels 1–3 have 20% total absolute bias
+        # from level 2's ±10% errors. Levels 5–7 have zero total absolute bias.
+        calibrants = standards([1, 2, 3, 4, 5, 6, 7] * 3,
+                               [10, 18, 30, 30, 50, 60, 70, 10, 20, 30, 40, 50, 60, 70,
+                                10, 22, 30, 50, 50, 60, 70])
+        suggestion = standards_calibration.suggest_range(calibrants, [])
+        self.assertEqual((suggestion['min_level'], suggestion['max_level']), (5, 7))
+        self.assertEqual((suggestion['passing'], suggestion['standards']), (9, 9))
+
+    def test_suggest_reports_the_levels_the_fit_includes(self):
+        # Level 1 is never detected, so the nominal runs 1–4 and 2–4 give the same fit on levels 2, 3 and 4.
+        calibrants = standards([1, 2, 3, 4] * 3, [0, 20, 30, 40] * 3)
+        suggestion = standards_calibration.suggest_range(calibrants, [])
+        self.assertEqual((suggestion['min_level'], suggestion['max_level'], suggestion['levels']), (2, 4, 3))
