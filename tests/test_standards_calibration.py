@@ -74,6 +74,71 @@ class Calibration(unittest.TestCase):
             self.assertEqual(row['estimate'], estimate)
             self.assertEqual({key: row[key] for key in original}, original)
 
+    def test_precision_summarizes_triplicates_by_nominal_level(self):
+        report = fit_curve(standards([3, 2, 1] * 3, [27, 18, 9, 30, 20, 10, 33, 22, 11]),
+                           [], 'none', None, None)
+        self.assertEqual([row['level'] for row in report['precision']], [1, 2, 3])
+        for row, expected in zip(report['precision'], [(10, 1, 1, 0.1), (20, 2, 2, 0.2), (30, 3, 3, 0.3)]):
+            with self.subTest(level=row['level']):
+                self.assertEqual((row['injections'], row['detected'], row['fitted']), (3, 3, 3))
+                for field, value in zip(('mean_area', 'sd_area', 'mean_back_calculated', 'sd_back_calculated'), expected):
+                    self.assertAlmostEqual(row[field], value)
+                self.assertAlmostEqual(row['cv_area_percent'], 10)
+                self.assertAlmostEqual(row['cv_back_calculated_percent'], 10)
+                self.assertAlmostEqual(row['mean_bias_percent'], 0)
+
+    def test_precision_excludes_missing_and_zero_areas(self):
+        report = fit_curve(standards([1, 1, 1, 2, 2, 3, 4, 4], [10, None, 0, 20, 20, 30, None, 0]),
+                           [], 'none', None, None)
+        first, second, third, fourth = report['precision']
+        self.assertEqual(first, dict(level=1, injections=3, detected=1, mean_area=10,
+                                     sd_area=None, cv_area_percent=None, fitted=1,
+                                     mean_back_calculated=1, sd_back_calculated=None,
+                                     cv_back_calculated_percent=None, mean_bias_percent=0))
+        self.assertEqual(second['sd_area'], 0)
+        self.assertEqual(second['cv_back_calculated_percent'], 0)
+        self.assertEqual((third['detected'], third['mean_area'], third['sd_area'], third['cv_area_percent']),
+                         (1, 30, None, None))
+        self.assertEqual(fourth, dict(level=4, injections=2, detected=0, mean_area=None,
+                                      sd_area=None, cv_area_percent=None, fitted=0,
+                                      mean_back_calculated=None, sd_back_calculated=None,
+                                      cv_back_calculated_percent=None, mean_bias_percent=None))
+
+    def test_precision_keeps_areas_outside_the_reviewed_range(self):
+        report = fit_curve(standards([0.5, 0.5, 0.5, 1, 2, 3, 4, 4, 4], [4, 5, 6, 10, 20, 30, 39, 40, 41]),
+                           [], 'none', 1, 3)
+        first, *inside, last = report['precision']
+        self.assertEqual([row['fitted'] for row in inside], [1, 1, 1])
+        for row, level, mean, cv in [(first, 0.5, 5, 20), (last, 4, 40, 2.5)]:
+            with self.subTest(level=level):
+                self.assertEqual(row, dict(level=level, injections=3, detected=3, mean_area=mean,
+                                           sd_area=1, cv_area_percent=cv, fitted=0,
+                                           mean_back_calculated=None, sd_back_calculated=None,
+                                           cv_back_calculated_percent=None, mean_bias_percent=None))
+
+    def test_precision_preserves_area_statistics_for_a_withheld_curve(self):
+        report = fit_curve(standards([1, 1, 1, 2, 2, 2], [9, 10, 11, 18, 20, 22]),
+                           [], 'none', None, None)
+        self.assertEqual(report['status'], 'withheld')
+        self.assertEqual([row['level'] for row in report['precision']], [1, 2])
+        for row, mean, sd in zip(report['precision'], [10, 20], [1, 2]):
+            with self.subTest(level=row['level']):
+                self.assertEqual(row, dict(level=row['level'], injections=3, detected=3, mean_area=mean,
+                                           sd_area=sd, cv_area_percent=10, fitted=0,
+                                           mean_back_calculated=None, sd_back_calculated=None,
+                                           cv_back_calculated_percent=None, mean_bias_percent=None))
+
+    def test_precision_has_no_back_calculated_cv_when_the_mean_is_zero(self):
+        # The line is area = 10 + 5 * level, so the first level back-calculates to -0.2, 0 and 0.2.
+        report = fit_curve(standards([1, 1, 1, 2, 2, 2, 3, 3, 3], [9, 10, 11, 30, 30, 30, 20, 20, 20]),
+                           [], 'none', None, None)
+        first = report['precision'][0]
+        self.assertEqual(first['fitted'], 3)
+        self.assertEqual(first['mean_back_calculated'], 0)
+        self.assertAlmostEqual(first['sd_back_calculated'], 0.2)
+        self.assertIsNone(first['cv_back_calculated_percent'])
+        self.assertAlmostEqual(first['mean_bias_percent'], -100)
+
     def test_unidentifiable_curves_preserve_measurements_without_estimates(self):
         cases = [([], [], 'three distinct'),
                  ([1, 1, 2, 4], [1, 2, 3, 0], 'three distinct'),

@@ -1,6 +1,6 @@
 """External calibration of raw peak areas against nominal mixture levels."""
 
-from math import fsum, isfinite
+from math import fsum, isfinite, sqrt
 
 
 def _nonnegative(value, label):
@@ -68,6 +68,37 @@ def _sample(row, model):
     return dict(row, estimate=estimate, flag='in_range')
 
 
+def _mean_sd_cv(values):
+    count = len(values)
+    if not count:
+        return None, None, None
+    mean = fsum(values) / count
+    if count == 1:
+        return mean, None, None
+    deviation = sqrt(fsum((value - mean) ** 2 for value in values) / (count - 1))
+    return mean, deviation, 100 * deviation / mean if mean else None
+
+
+def _within_level_precision(calibration):
+    by_level = {}
+    for row in calibration:
+        by_level.setdefault(row['level'], []).append(row)
+    precision = []
+    for level, rows in sorted(by_level.items()):
+        areas = [row['area'] for row in rows if row['area'] is not None and row['area'] > 0]
+        back_calculated = [row['back_calculated'] for row in rows if row['included']]
+        mean_area, sd_area, cv_area = _mean_sd_cv(areas)
+        mean_back_calculated, sd_back_calculated, cv_back_calculated = _mean_sd_cv(back_calculated)
+        fitted = len(back_calculated)
+        mean_bias = fsum(row['bias_percent'] for row in rows if row['included']) / fitted if fitted else None
+        precision.append(dict(level=level, injections=len(rows), detected=len(areas),
+                              mean_area=mean_area, sd_area=sd_area, cv_area_percent=cv_area,
+                              fitted=fitted, mean_back_calculated=mean_back_calculated,
+                              sd_back_calculated=sd_back_calculated,
+                              cv_back_calculated_percent=cv_back_calculated, mean_bias_percent=mean_bias))
+    return precision
+
+
 def fit_curve(calibrants, samples, weighting, min_level, max_level):
     """Fit a reviewed range in nominal mixture levels, giving each injection its specified weight.
 
@@ -100,4 +131,5 @@ def fit_curve(calibrants, samples, weighting, min_level, max_level):
                        bias_percent=100 * (back_calculated - row['level']) / row['level'])
     estimates = [_sample(row, model) for row in samples]
     return dict(status='fitted' if model else 'withheld', reason=reason,
-                model=model, calibration=calibration, samples=estimates)
+                model=model, calibration=calibration, precision=_within_level_precision(calibration),
+                samples=estimates)
