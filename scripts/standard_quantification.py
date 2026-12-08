@@ -12,6 +12,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import sys
 from uuid import uuid4
 
 from standards_inputs import (ASSIGNMENT_FIELDS, LEVEL_FIELDS, area, checked_levels, features,
@@ -38,9 +39,9 @@ def write_json(path, value):
         staging.unlink(missing_ok=True)
 
 
-def write_table(path, fields, rows):
+def write_table(path, fields, rows, *, quoting=csv.QUOTE_MINIMAL):
     with path.open('x', newline='', encoding='utf-8') as output:
-        writer = csv.DictWriter(output, fields, delimiter='\t', lineterminator='\n')
+        writer = csv.DictWriter(output, fields, delimiter='\t', lineterminator='\n', quoting=quoting)
         writer.writeheader()
         writer.writerows(rows)
 
@@ -224,8 +225,7 @@ def selected_features(compounds, assignments):
     return by_feature
 
 
-def fitted_report(work):
-    from standards_calibration import fit_curve
+def _reviewed_calibration(work):
     inputs = load_inputs(work)
     review_file = work / 'review.json'
     if checksum(review_file) != json.loads((work / 'review_sha256.json').read_text()):
@@ -237,7 +237,11 @@ def fitted_report(work):
         raise ValueError('Inputs or level mapping changed. Prepare a new review.')
     assignments_file = work / 'assignments.tsv'
     assignments = keyed(records(assignments_file, ASSIGNMENT_FIELDS), 'qid', assignments_file)
-    selected = selected_features(report['compounds'], assignments)
+    return inputs, report, assignments
+
+
+def _assigned_curves(inputs, compounds, assignments):
+    selected = selected_features(compounds, assignments)
     samples = injections(inputs['paths']['metadata'], inputs['sample_id_column'])
     observed = [sample for sample in samples if sample['role'] != 'standard']
     for feature, row in features(inputs['paths']['quant'], samples):
@@ -245,16 +249,67 @@ def fitted_report(work):
             continue
         compound, candidate, assignment = selected[feature]
         sample_areas = [dict(**sample, area=area(row, sample['filename'])) for sample in observed]
+        yield compound, candidate['points'], sample_areas, assignment
+
+
+def fitted_report(work):
+    from standards_calibration import fit_curve
+    inputs, report, assignments = _reviewed_calibration(work)
+    for compound, calibrants, sample_areas, assignment in _assigned_curves(inputs, report['compounds'], assignments):
         bounds = [number(assignment[name], name, allow_zero=True) if assignment[name].strip() else None
                   for name in ('min_level', 'max_level')]
-        compound.update(fit_curve(candidate['points'], sample_areas, assignment['weighting'], *bounds))
+        compound.update(fit_curve(calibrants, sample_areas, assignment['weighting'], *bounds))
     report['stage'] = 'fit'
-    provenance.update(assignments_sha256=checksum(assignments_file), review_sha256=checksum(review_file), fit_environment=environment())
+    report['provenance'].update(assignments_sha256=checksum(work / 'assignments.tsv'),
+                                review_sha256=checksum(work / 'review.json'), fit_environment=environment())
     return inputs, report
 
 
 def fit(args):
     publish(*fitted_report(args.work))
+
+
+def suggest_ranges(args):
+    from standards_calibration import suggest_range
+    inputs, report, assignments = _reviewed_calibration(args.work)
+    compounds = report['compounds']
+    suggestions = {
+        compound['qid']: suggest_range(calibrants, samples)
+        for compound, calibrants, samples, assignment in _assigned_curves(inputs, compounds, assignments)
+    }
+    flags = ('in_range', 'below_range', 'above_range', 'not_detected')
+    output = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
+    output.writerow(('qid', 'label', 'feature', 'weighting', 'min', 'max', 'levels', 'passing/standards',
+                     'six levels', *flags))
+    changed = False
+    for compound in compounds:
+        qid = compound['qid']
+        feature = compound.get('feature_id', '')
+        prefix = (qid, compound['label'], feature)
+        suggestion = suggestions.get(qid)
+        if suggestion is None:
+            output.writerow((*prefix, 'No passing range' if feature else 'Unassigned'))
+            continue
+        settings = dict(weighting=suggestion['weighting'], min_level=f"{suggestion['min_level']:g}",
+                        max_level=f"{suggestion['max_level']:g}")
+        output.writerow((*prefix, *settings.values(), suggestion['levels'],
+                         f"{suggestion['passing']}/{suggestion['standards']}",
+                         'yes' if suggestion['meets_level_minimum'] else 'no',
+                         *(suggestion[flag] for flag in flags)))
+        assignment = assignments[qid]
+        if args.write and any(assignment[field] != value for field, value in settings.items()):
+            assignment.update(settings)
+            changed = True
+    if changed:
+        destination = args.work / 'assignments.tsv'
+        staging = destination.with_name(f'.{destination.name}.{uuid4().hex}')
+        rows = assignments.values()
+        quoting = csv.QUOTE_ALL if any('\r' in value for row in rows for value in row.values()) else csv.QUOTE_MINIMAL
+        try:
+            write_table(staging, next(iter(rows)).keys(), rows, quoting=quoting)
+            staging.replace(destination)
+        finally:
+            staging.unlink(missing_ok=True)
 
 
 def main():
@@ -273,10 +328,12 @@ def main():
     preview.add_argument('--ppm', type=float, default=5)
     preview.add_argument('--rt-window', type=float, default=0.3, help='Retention time half-window in minutes')
     calculate = commands.add_parser('fit', help='Fit only reviewed assignments and publish relative sample estimates')
+    suggest = commands.add_parser('suggest-ranges', help='Suggest calibration weighting and nominal level bounds')
+    suggest.add_argument('--write', action='store_true', help='Save suggestions to assignments.tsv')
     trends = commands.add_parser('trends', help='Build the static compound trends dashboard from the saved fit')
     editor = commands.add_parser('serve', help='Edit the reviewed batch assignments and fit from a local browser')
     editor.add_argument('--port', type=int, default=8094)
-    for command in (prepare, preview, calculate, editor, trends):
+    for command in (prepare, preview, calculate, suggest, editor, trends):
         command.add_argument('--work', type=Path, required=True)
     args = parser.parse_args()
     try:
@@ -287,7 +344,7 @@ def main():
             from standards_trends import build_trends
             print(build_trends(args.work) / 'index.html')
         else:
-            {'propose': propose, 'review': review, 'fit': fit}[args.command](args)
+            {'propose': propose, 'review': review, 'fit': fit, 'suggest-ranges': suggest_ranges}[args.command](args)
     except (OSError, ValueError, ImportError) as error:
         parser.exit(1, f'{args.command}: {error}\n')
 
