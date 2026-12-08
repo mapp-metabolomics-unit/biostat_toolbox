@@ -1,0 +1,20 @@
+.masthead .run-picker { flex: 0 1 36rem; }
+#report[hidden] { display: none; }
+.sidebar .button { display: inline-block; text-decoration: none; }
+.sidebar .button[hidden] { display: none; }
+.card summary { cursor: pointer; color: #155f66; font-weight: 700; }
+.card summary + p { margin: .8rem 0; }
+.card details { margin-top: 1rem; }
+.card details .table-wrap { margin-top: .6rem; }
+.card h4 { margin-top: 1.25rem; }
+.card td { white-space: normal; overflow-wrap: anywhere; }
+#provenance-content { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
+.identity-facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(11rem,1fr)); gap: .35rem 1rem; }
+.identity-facts dt { margin-top: .25rem; }
+#review-editor[hidden], #review-directions[hidden] { display: none; }
+#review-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .6rem 1rem; align-items: start; border: 1px solid #c4d6d6; }
+#review-fields legend { font-weight: bold; }
+#review-fields textarea { resize: vertical; font: inherit; }
+#review-status { min-height: 1.4em; }
+#review-status.error { color: #982c25; }
+@media (max-width: 640px) { #review-fields { grid-template-columns: minmax(0, 1fr); } }

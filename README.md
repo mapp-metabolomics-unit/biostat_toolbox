@@ -94,3 +94,5 @@ Before **any** `run` (including republication of an existing seal), commit all t
 `run` automatically publishes `<batch>/results/stats/README.md` and the static dashboard after each sealed study or comparison. Share the **exact toolbox commit**, the batch-repository commit (or archive identifier and checksums), saved recipes, any verified metadata correction, and both study and comparison hashes. The seals record input, code, environment and output checksums; cloning a later revision can yield a different study hash. GitHub Pages links work only if the group repository publishes its `docs/` tree; deploying it may expose result files publicly.
 
 For configuration details and scientific interpretation, see [the Biostats guide](docs/STATS_PIPELINE_BIOSTATS.md).
+
+For [standard quantification in relative mixture levels](docs/STANDARD_QUANTIFICATION.md), review the injection-to-level mapping and chromatograms before fitting raw MZmine peak areas. Open **Standards & calibration** in the dashboard to inspect calibration curves, residuals, blank and QC responses, and within-compound sample estimates.

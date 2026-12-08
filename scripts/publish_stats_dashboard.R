@@ -540,7 +540,7 @@ local({
   }
 })
 
-assets <- c("index.html", "dashboard.js", "dashboard.css")
+assets <- c("index.html", "dashboard.js", "dashboard.css", "depiction.js", "standard-suggestions.js", "standards.html", "standards.js", "standards.css")
 asset_sources <- file.path(source_dir, assets)
 plotly_source <- system.file("htmlwidgets/lib/plotlyjs/plotly-latest.min.js", package = "plotly")
 if (any(!file.exists(asset_sources)) || !nzchar(plotly_source) || !file.exists(plotly_source)) {

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>MAPP | Standards and calibration</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="standards.css">
+  <script defer src="plotly.min.js"></script>
+  <script defer src="depiction.js"></script>
+  <script defer src="standard-suggestions.js"></script>
+  <script defer src="standards.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">M</span><div><span class="eyebrow">MAPP · BATCH REPORT</span><h1>Standards and calibration</h1></div></div>
+    <div class="run-picker"><label for="compound-select">Compound and assignment status</label><select id="compound-select" disabled></select></div>
+  </header>
+  <div id="status" class="status" role="status" aria-live="polite">Loading standards report…</div>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Batch report">
+      <div class="side-heading"><span class="eyebrow">SCOPE</span><h2>Batch standards</h2></div>
+      <dl class="facts" id="batch-facts"></dl>
+      <p class="muted">Nominal mixture levels express relative amounts. Absolute concentrations, detection limits, recovery and within-level precision are outside the scope of this report.</p>
+      <a id="download-report" class="button secondary" download="report.json" hidden>Download plotted report (JSON)</a>
+    </aside>
+    <main class="main">
+      <nav class="tabs" aria-label="Dashboard sections"><a id="run-explorer" class="tab" href="index.html">Saved run explorer</a><a class="tab active" href="standards.html" aria-current="page">Standards &amp; calibration</a></nav>
+      <div class="panel-content" id="report" hidden>
+        <p id="review-directions" class="notice">Read-only report. To review assignments, run <code>python scripts/standard_quantification.py serve --work &lt;matching private workspace&gt; --port 8094</code> on the batch host. Forward port 8094 in VS Code and open the full review link printed by the command.</p>
+        <section id="review-editor" class="card" hidden aria-labelledby="review-heading">
+          <h2 id="review-heading">Reviewed assignment</h2>
+          <p>Compare the candidate ions below, then choose one feature for quantification and record the evidence. Leave the feature unassigned when the evidence is insufficient.</p>
+          <fieldset id="review-fields" disabled>
+            <legend id="review-compound">Compound</legend>
+            <label for="review-feature">Accepted feature</label><select id="review-feature"></select>
+            <p id="feature-conflict" class="notice" role="alert" hidden></p>
+            <button type="button" id="fill-feature-evidence">Fill evidence for selected feature</button>
+            <label for="review-evidence">Assignment evidence</label><textarea id="review-evidence" rows="3"></textarea>
+            <label for="review-weighting">Fit weighting</label><select id="review-weighting"><option value="none">Unweighted</option><option value="1/x">1/x</option><option value="1/x2">1/x²</option></select>
+            <label for="review-min-level">Minimum nominal level</label><input id="review-min-level" type="text" inputmode="decimal" placeholder="All lower levels">
+            <label for="review-max-level">Maximum nominal level</label><input id="review-max-level" type="text" inputmode="decimal" placeholder="All higher levels">
+          </fieldset>
+          <p>Save writes the entire assignment sheet. Fit uses the saved sheet and refreshes the report below.</p>
+          <button id="review-save" type="button" disabled>Save assignments</button>
+          <button id="review-fit" type="button" disabled>Fit saved assignments</button>
+          <p id="review-status" role="status" aria-live="polite"></p>
+        </section>
+        <div id="compound-detail" class="panel-content"></div>
+        <details class="card" id="mapping"><summary>Standard injection mapping</summary><p class="note">Each injection belongs to one mixture and one nominal level.</p><div id="mapping-content"></div></details>
+        <details class="card" id="provenance"><summary>Report provenance</summary><p class="note">Inputs, checksums and processing settings recorded for this batch report.</p><pre id="provenance-content"></pre></details>
+      </div>
+    </main>
+  </div>
+  <noscript>Enable JavaScript to inspect the standards report, or <a href="../standards/report.json" download>download the report</a>.</noscript>
+</body>
+</html>
